@@ -22,10 +22,19 @@ manager:
     # tag: ""
     pullPolicy: IfNotPresent
 
+  ## Enable leader election. Set to false for single-replica deployments (e.g. remote shoot).
+  ##
+  leaderElect: true
+
+  ## Namespace used for the leader election lock. Defaults to the release namespace when empty.
+  ##
+  leaderElectionNamespace: ""
+
   ## Arguments
   ##
   args:
-    - --leader-elect
+    - --leader-elect={{ .Values.manager.leaderElect }}
+    - --leader-election-namespace={{ .Values.manager.leaderElectionNamespace }}
     - --push-events-addr={{ .Values.push.eventsAddr }}
     - --push-receiver-url={{ .Values.push.receiverURL }}
     - --push-subscriber-id={{ .Values.push.subscriberID }}
@@ -253,7 +262,7 @@ serverReadinessRules:
 ## Extra Kubernetes objects to deploy alongside the chart.
 ## Each entry is rendered as a full YAML manifest; supports Helm templating.
 ##
-extraObjects: []
+extraObjects: {}
 
 ## Push MetricReport pipeline configuration.
 ## Enables the push receiver and subscription reconciler for HPE iLO MetricReport support.

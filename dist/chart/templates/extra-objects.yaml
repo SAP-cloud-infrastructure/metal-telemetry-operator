@@ -1,4 +1,4 @@
-{{- range .Values.extraObjects }}
+{{- range $_, $obj := .Values.extraObjects }}
 ---
-{{ tpl (toYaml .) $ }}
+{{ tpl (toYaml $obj) $ }}
 {{- end }}
