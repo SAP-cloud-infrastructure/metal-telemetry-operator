@@ -30,17 +30,23 @@ manager:
   ##
   leaderElectionNamespace: ""
 
+  ## Maximum number of simultaneous in-flight SSE connect attempts.
+  ##
+  maxConcurrentConnects: 50
+
   ## Arguments
   ##
   args:
     - --leader-elect={{ .Values.manager.leaderElect }}
     - --leader-election-namespace={{ .Values.manager.leaderElectionNamespace }}
+    - --max-concurrent-connects={{ .Values.manager.maxConcurrentConnects }}
     - --push-events-addr={{ .Values.push.eventsAddr }}
     - --push-receiver-url={{ .Values.push.receiverURL }}
     - --push-subscriber-id={{ .Values.push.subscriberID }}
     - --bmc-config-name={{ .Values.push.bmcConfigName }}
     - --bmc-config-namespace={{ .Values.push.bmcConfigNamespace }}
     - --push-events-shared-secret-name={{ .Values.push.sharedSecretName }}
+    - --push-insecure-tls={{ .Values.push.insecureTLS }}
 
   ## Environment variables for the manager container
   ##
@@ -300,6 +306,11 @@ push:
   ## When empty, the receiver accepts unauthenticated POSTs.
   ##
   sharedSecretName: ""
+
+  ## Disable TLS certificate verification for SSE and EventService probe connections
+  ## to BMCs. Set to true when BMC certificates lack IP SANs or use self-signed certs.
+  ##
+  insecureTLS: false
 
   ## Ingress configuration for the push receiver.
   ## Required when receiverURL points to a cluster-internal ingress.
