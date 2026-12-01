@@ -225,6 +225,7 @@ prometheus:
 ##
 prometheusRules:
   enabled: false
+  labels: {}
 
   ## Deploy canonical recording rules (redfish-canonical.rules).
   recording:
