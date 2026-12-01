@@ -55,7 +55,7 @@ tests:
       prometheusRules.alerts.enabled: true
     asserts:
       - hasDocuments:
-          count: 2
+          count: 3
       - matchRegex:
           path: metadata.name
           pattern: "^mto-alert-"
@@ -72,7 +72,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders both alert PrometheusRules when alerts.enabled is true
+  - it: renders all alert PrometheusRules when alerts.enabled is true
     set:
       prometheusRules.enabled: true
       prometheusRules.labels.prometheus: test
@@ -80,34 +80,36 @@ tests:
       prometheusRules.alerts.enabled: true
     asserts:
       - hasDocuments:
-          count: 2
+          count: 3
 
-  # ── redfishHardwareAlert ──────────────────────────────────────────────────────
+  # ── redfishHardwareEvent ──────────────────────────────────────────────────────
 
-  - it: renders redfishHardwareAlert with correct name and rule
+  - it: renders redfishHardwareEvent with correct name and rule
     set:
       prometheusRules.enabled: true
       prometheusRules.labels.prometheus: test
       prometheusRules.recording.enabled: false
       prometheusRules.alerts.enabled: true
       prometheusRules.alerts.redfishUnmappedMetricId.enabled: false
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
     asserts:
       - hasDocuments:
           count: 1
       - equal:
           path: metadata.name
-          value: mto-alert-redfish-hardware-alert
+          value: mto-alert-redfish-hardware-event
       - equal:
           path: spec.groups[0].rules[0].alert
-          value: RedfishHardwareAlert
+          value: RedfishCriticalHardwareEvent
 
-  - it: does not render redfishHardwareAlert when its enabled flag is false
+  - it: does not render redfishHardwareEvent when its enabled flag is false
     set:
       prometheusRules.enabled: true
       prometheusRules.labels.prometheus: test
       prometheusRules.recording.enabled: false
       prometheusRules.alerts.enabled: true
-      prometheusRules.alerts.redfishHardwareAlert.enabled: false
+      prometheusRules.alerts.redfishHardwareEvent.enabled: false
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
     asserts:
       - hasDocuments:
           count: 1
@@ -123,7 +125,8 @@ tests:
       prometheusRules.labels.prometheus: test
       prometheusRules.recording.enabled: false
       prometheusRules.alerts.enabled: true
-      prometheusRules.alerts.redfishHardwareAlert.enabled: false
+      prometheusRules.alerts.redfishHardwareEvent.enabled: false
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
     asserts:
       - hasDocuments:
           count: 1
@@ -141,12 +144,48 @@ tests:
       prometheusRules.recording.enabled: false
       prometheusRules.alerts.enabled: true
       prometheusRules.alerts.redfishUnmappedMetricId.enabled: false
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
     asserts:
       - hasDocuments:
           count: 1
       - equal:
           path: metadata.name
-          value: mto-alert-redfish-hardware-alert
+          value: mto-alert-redfish-hardware-event
+
+  # ── redfishCriticalAlertActive ────────────────────────────────────────────────
+
+  - it: renders redfishCriticalAlertActive with correct name and rule
+    set:
+      prometheusRules.enabled: true
+      prometheusRules.labels.prometheus: test
+      prometheusRules.recording.enabled: false
+      prometheusRules.alerts.enabled: true
+      prometheusRules.alerts.redfishUnmappedMetricId.enabled: false
+      prometheusRules.alerts.redfishHardwareEvent.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: mto-alert-redfish-critical-alert-active
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: RedfishCriticalAlertActive
+
+  - it: does not render redfishCriticalAlertActive when its enabled flag is false
+    set:
+      prometheusRules.enabled: true
+      prometheusRules.labels.prometheus: test
+      prometheusRules.recording.enabled: false
+      prometheusRules.alerts.enabled: true
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
+      prometheusRules.alerts.redfishHardwareEvent.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: mto-alert-redfish-unmapped-metric-id
 
   # ── Labels ────────────────────────────────────────────────────────────────────
 
@@ -157,6 +196,7 @@ tests:
       prometheusRules.recording.enabled: false
       prometheusRules.alerts.enabled: true
       prometheusRules.alerts.redfishUnmappedMetricId.enabled: false
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
     asserts:
       - equal:
           path: metadata.labels.prometheus
@@ -170,6 +210,7 @@ tests:
       prometheusRules.recording.enabled: false
       prometheusRules.alerts.enabled: true
       prometheusRules.alerts.redfishUnmappedMetricId.enabled: false
+      prometheusRules.alerts.redfishCriticalAlertActive.enabled: false
     asserts:
       - equal:
           path: metadata.labels.team
