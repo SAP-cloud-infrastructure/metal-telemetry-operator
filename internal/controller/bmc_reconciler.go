@@ -15,6 +15,7 @@ package controller
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"regexp"
@@ -51,7 +52,7 @@ type BMCReconciler struct {
 	client.Client
 	Scheme                *runtime.Scheme
 	MaxConcurrentConnects int
-	InsecureTLS           bool
+	TLSConfig             *tls.Config
 	// ConfigLoader provides live-reloaded push pipeline configuration (exclusion
 	// rules and mode overrides). Optional; when nil the push config path is skipped.
 	ConfigLoader *push.ConfigLoader
@@ -283,12 +284,12 @@ func (r *BMCReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 
 	// Start or update the SSE connections — one for metrics (MetricReport filter), one for alerts (Event filter).
 	baseCfg := sse.ConnConfig{
-		BMCName:     bmc.Name,
-		Host:        host,
-		Username:    username,
-		Password:    password,
-		Vendor:      vendorCfg,
-		InsecureTLS: r.InsecureTLS,
+		BMCName:   bmc.Name,
+		Host:      host,
+		Username:  username,
+		Password:  password,
+		Vendor:    vendorCfg,
+		TLSConfig: r.TLSConfig,
 	}
 	metricsCfg := baseCfg
 	metricsCfg.StreamKind = telemetryv1alpha1.StreamKindMetrics
@@ -387,7 +388,33 @@ func (r *BMCReconciler) probeEventServiceForBMC(
 		return "", "", "", sse.VendorConfig{}, 30 * time.Second
 	}
 
-	vendorCfg, err = sse.ProbeEventService(ctx, host, username, password, r.InsecureTLS)
+	// In strict TLS mode, connections must use the hostname for SNI validation.
+	// Fail fast when hostname is unset to avoid silently falling back to IP.
+	isInsecure := r.TLSConfig != nil && r.TLSConfig.InsecureSkipVerify
+	if !isInsecure {
+		if bmc.Spec.Hostname == nil {
+			err := fmt.Errorf("insecureTLS=false requires bmc.spec.hostname to be set, " +
+				"or pass --bmc-insecure-tls=true")
+			log.Error(err, "Missing hostname for strict TLS mode")
+			msg := formatProbeMessage("EventService probe failed: "+err.Error(), 30*time.Second)
+			if err2 := r.setSchemaDetectedCondition(ctx, metricsTel, false, msg); err2 != nil {
+				log.Error(err2, "Failed to update SchemaDetected condition")
+			}
+			if err2 := r.setSchemaDetectedCondition(ctx, alertsTel, false, msg); err2 != nil {
+				log.Error(err2, "Failed to update SchemaDetected condition")
+			}
+			if err2 := r.setConnectedCondition(ctx, metricsTel); err2 != nil {
+				log.Error(err2, "Failed to update Connected condition")
+			}
+			if err2 := r.setConnectedCondition(ctx, alertsTel); err2 != nil {
+				log.Error(err2, "Failed to update Connected condition")
+			}
+			return "", "", "", sse.VendorConfig{}, 30 * time.Second
+		}
+		host = *bmc.Spec.Hostname
+	}
+
+	vendorCfg, err = sse.ProbeEventService(ctx, host, username, password, r.TLSConfig)
 	if err != nil {
 		log.Error(err, "EventService probe failed")
 		var count int

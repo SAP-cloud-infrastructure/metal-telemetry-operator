@@ -102,7 +102,14 @@ spec:
           requests:
             cpu: 10m
             memory: 64Mi
-        volumeMounts: []
-      volumes: []
+        volumeMounts:
+        - name: bmc-ca-bundle
+          mountPath: /etc/ssl/bmc-certs
+          readOnly: true
+      volumes:
+      - name: bmc-ca-bundle
+        secret:
+          secretName: metal-telemetry-operator-bmc-ca-bundle
+          optional: true
       serviceAccountName: controller-manager
       terminationGracePeriodSeconds: 10
