@@ -213,7 +213,7 @@ func (r *SubscriptionReconciler) ensureSubscriptions(ctx context.Context, bmc *m
 		return nil
 	}
 
-	rc, err := r.cfg.Factory.NewClient(ctx, ip, username, password)
+	rc, err := r.cfg.Factory.NewClient(ctx, bmcHost(bmc), username, password)
 	if err != nil {
 		return fmt.Errorf("create Redfish client: %w", err)
 	}
@@ -296,7 +296,7 @@ func (r *SubscriptionReconciler) deleteSubscriptions(ctx context.Context, bmc *m
 		return nil
 	}
 
-	rc, err := r.cfg.Factory.NewClient(ctx, ip, username, password)
+	rc, err := r.cfg.Factory.NewClient(ctx, bmcHost(bmc), username, password)
 	if err != nil {
 		return nil // best-effort
 	}
@@ -517,6 +517,16 @@ func (r *SubscriptionReconciler) FireTestEvent(ctx context.Context, bmcName, hos
 	defer rc.Close()
 	r.maybeRunTestEvent(ctx, rc, bmcName, vendor, model)
 	return nil
+}
+
+// bmcHost returns the hostname from bmc.Spec.Hostname when set, falling back
+// to the IP. Callers that need TLS hostname validation must use the hostname;
+// passing the raw IP fails when the cert carries only DNS SANs (no IP SANs).
+func bmcHost(bmc *metalv1alpha1.BMC) string {
+	if bmc.Spec.Hostname != nil {
+		return *bmc.Spec.Hostname
+	}
+	return bmc.Status.IP.String()
 }
 
 // ---------------------------------------------------------------------------
