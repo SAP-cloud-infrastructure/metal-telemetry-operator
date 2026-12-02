@@ -46,7 +46,7 @@ manager:
     - --bmc-config-name={{ .Values.push.bmcConfigName }}
     - --bmc-config-namespace={{ .Values.push.bmcConfigNamespace }}
     - --push-events-shared-secret-name={{ .Values.push.sharedSecretName }}
-    - --push-insecure-tls={{ .Values.push.insecureTLS }}
+    - --bmc-insecure-tls={{ .Values.bmc.insecureTLS }}
 
   ## Environment variables for the manager container
   ##
@@ -89,6 +89,23 @@ manager:
     requests:
       cpu: 10m
       memory: 64Mi
+
+  ## Extra volume mounts for the manager container.
+  ## The bmc-ca-bundle volume is optional — the operator falls back to platform root CAs when
+  ## the Secret does not exist. Remove these entries or leave the Secret empty to use system CAs.
+  ##
+  extraVolumeMounts:
+  - name: bmc-ca-bundle
+    mountPath: /etc/ssl/bmc-certs
+    readOnly: true
+
+  ## Extra volumes for the manager pod.
+  ##
+  extraVolumes:
+  - name: bmc-ca-bundle
+    secret:
+      secretName: metal-telemetry-operator-bmc-ca-bundle
+      optional: true
 
   ## Manager pod's affinity
   ##
@@ -273,6 +290,14 @@ extraObjects: {}
 
 ## Push MetricReport pipeline configuration.
 ## Enables the push receiver and subscription reconciler for HPE iLO MetricReport support.
+## BMC connection settings
+##
+bmc:
+  ## Disable TLS certificate verification for all outbound BMC connections (SSE probe,
+  ## SSE stream, push subscriptions). Use only in test environments with self-signed certs.
+  ##
+  insecureTLS: false
+
 ## Push is activated when receiverURL is non-empty.
 ##
 push:
@@ -310,8 +335,9 @@ push:
 
   ## Disable TLS certificate verification for SSE and EventService probe connections
   ## to BMCs. Set to true when BMC certificates lack IP SANs or use self-signed certs.
+  ## Deprecated — use bmc.insecureTLS instead (this key is now ignored).
   ##
-  insecureTLS: false
+  # insecureTLS: false
 
   ## Ingress configuration for the push receiver.
   ## Required when receiverURL points to a cluster-internal ingress.

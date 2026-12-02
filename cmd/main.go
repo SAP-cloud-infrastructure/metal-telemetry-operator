@@ -6,7 +6,9 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"flag"
+	"fmt"
 	"os"
 
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
@@ -57,7 +59,8 @@ func main() {
 	var bmcConfigName string
 	var bmcConfigNamespace string
 	var pushSharedSecretName string
-	var pushInsecureTLS bool
+	var bmcInsecureTLS bool
+	var bmcCABundleFile string
 	tlsOpts := make([]func(*tls.Config), 0, 1)
 
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metrics endpoint binds to.")
@@ -86,9 +89,12 @@ func main() {
 			"on first start if it does not exist. When set, BMCs must include "+
 			"\"Authorization: Bearer <hex(key)>\" in every event POST. "+
 			"When empty, the receiver accepts unauthenticated POSTs.")
-	flag.BoolVar(&pushInsecureTLS, "push-insecure-tls", false,
-		"Disable TLS certificate verification for SSE and EventService probe connections to BMCs. "+
+	flag.BoolVar(&bmcInsecureTLS, "bmc-insecure-tls", false,
+		"Disable TLS certificate verification for all outbound BMC connections (SSE probe, SSE stream, push subscriptions). "+
 			"Use only in test environments with self-signed certificates.")
+	flag.StringVar(&bmcCABundleFile, "bmc-ca-bundle-file", "/etc/ssl/bmc-certs/ca-bundle.pem",
+		"Path to a PEM CA bundle to use as the trust anchor for all outbound BMC TLS connections. "+
+			"If absent, the platform root CA store is used. Loaded once at startup.")
 
 	// Disable HTTP/2 to avoid stream cancellation CVEs.
 	disableHTTP2 := func(c *tls.Config) {
@@ -103,6 +109,13 @@ func main() {
 	flag.Parse()
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+
+	// Build the unified *tls.Config for all outbound BMC connections.
+	bmcTLSConfig, err := buildBMCTLSConfig(bmcInsecureTLS, bmcCABundleFile)
+	if err != nil {
+		setupLog.Error(err, "Failed to build BMC TLS config")
+		os.Exit(1)
+	}
 
 	// When push mode is configured, restrict the ConfigMap informer to the push
 	// config namespace. Without this, GetInformer registers a cluster-scoped watch
@@ -162,7 +175,7 @@ func main() {
 		Client:                mgr.GetClient(),
 		Scheme:                mgr.GetScheme(),
 		MaxConcurrentConnects: maxConcurrentConnects,
-		InsecureTLS:           pushInsecureTLS,
+		TLSConfig:             bmcTLSConfig,
 		ConfigLoader:          pushLoader,
 		Sink:                  sharedSink,
 	}
@@ -181,6 +194,7 @@ func main() {
 			BmcConfigName:      bmcConfigName,
 			BmcConfigNamespace: bmcConfigNamespace,
 			SharedSecretName:   pushSharedSecretName,
+			TLSConfig:          bmcTLSConfig,
 			Sink:               sharedSink,
 			EventSink:          bmcReconciler.AlertEventSink,
 			StatusWriter:       bmcReconciler,
@@ -214,4 +228,31 @@ func main() {
 		setupLog.Error(err, "Failed to run manager")
 		os.Exit(1)
 	}
+}
+
+// buildBMCTLSConfig constructs the *tls.Config used for all outbound BMC connections.
+// Three states:
+//   - insecure=true  → {InsecureSkipVerify: true}
+//   - bundle loaded  → {RootCAs: pool}
+//   - otherwise      → nil (platform root CAs, standard validation)
+func buildBMCTLSConfig(insecure bool, bundleFile string) (*tls.Config, error) {
+	if insecure {
+		return &tls.Config{InsecureSkipVerify: true}, nil //nolint:gosec
+	}
+	_, err := os.Stat(bundleFile)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("stat BMC CA bundle %q: %w", bundleFile, err)
+	}
+	pem, err := os.ReadFile(bundleFile)
+	if err != nil {
+		return nil, fmt.Errorf("read BMC CA bundle %q: %w", bundleFile, err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("BMC CA bundle %q contains no valid PEM certificates", bundleFile)
+	}
+	return &tls.Config{RootCAs: pool}, nil
 }

@@ -24,9 +24,9 @@
 
 - [x] 4.1 Run the full test suite and confirm no regressions: `go test ./...` passes.
 
-- [ ] 4.2 Verify against the live cluster: after deploying the updated operator to a-qa-de-100, confirm that node006-bb098 probe errors in the MTO logs drop to at most one per 5 minutes initially, and that the rate continues to decrease as backoff builds (check with `kubectl logs -n shoot--cp--m-qa-de-100 <mto-pod> --since=1h | grep node006-bb098 | grep -oP '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}' | uniq -c`).
+- [x] 4.2 Verify against the live cluster: after deploying the updated operator to a-qa-de-100, confirm that node006-bb098 probe errors in the MTO logs drop to at most one per 5 minutes initially, and that the rate continues to decrease as backoff builds (check with `kubectl logs -n shoot--cp--m-qa-de-100 <mto-pod> --since=1h | grep node006-bb098 | grep -oP '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}' | uniq -c`).
 
-- [ ] 4.3 Confirm operator CPU drops from ~220m back to baseline after the backoff takes effect (`kubectl top pod -n shoot--cp--m-qa-de-100`).
+- [x] 4.3 Confirm operator CPU drops from ~220m back to baseline after the backoff takes effect (`kubectl top pod -n shoot--cp--m-qa-de-100`).
 
 ## Workflow follow-up
 

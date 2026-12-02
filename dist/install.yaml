@@ -480,6 +480,22 @@ spec:
     app.kubernetes.io/name: metal-telemetry-operator
     control-plane: controller-manager
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: metal-telemetry-operator
+  name: metal-telemetry-operator-push-receiver
+  namespace: metal-telemetry-operator-system
+spec:
+  ports:
+  - name: push-receiver
+    port: 9093
+    protocol: TCP
+    targetPort: push-receiver
+  selector:
+    app.kubernetes.io/name: metal-telemetry-operator
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -553,11 +569,18 @@ spec:
             drop:
             - ALL
           readOnlyRootFilesystem: true
-        volumeMounts: []
+        volumeMounts:
+        - mountPath: /etc/ssl/bmc-certs
+          name: bmc-ca-bundle
+          readOnly: true
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       serviceAccountName: metal-telemetry-operator-controller-manager
       terminationGracePeriodSeconds: 10
-      volumes: []
+      volumes:
+      - name: bmc-ca-bundle
+        secret:
+          optional: true
+          secretName: metal-telemetry-operator-bmc-ca-bundle

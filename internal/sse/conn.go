@@ -6,6 +6,7 @@ package sse
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -45,13 +46,13 @@ func streamTypeLabel(k telemetryv1alpha1.StreamKind) string {
 
 // ConnConfig holds the parameters needed to open and maintain one SSE connection.
 type ConnConfig struct {
-	BMCName     string
-	Host        string
-	Username    string
-	Password    string
-	Vendor      VendorConfig
-	InsecureTLS bool
-	StreamKind  telemetryv1alpha1.StreamKind
+	BMCName    string
+	Host       string
+	Username   string
+	Password   string
+	Vendor     VendorConfig
+	TLSConfig  *tls.Config
+	StreamKind telemetryv1alpha1.StreamKind
 	// EventSink receives decoded Redfish alert events from the alerts SSE stream.
 	// If nil, alert events are silently discarded.
 	EventSink sink.EventSink
@@ -156,7 +157,7 @@ func (c *sseConn) stream(ctx context.Context) error {
 	req.SetBasicAuth(c.cfg.Username, c.cfg.Password)
 	req.Header.Set("Accept", "text/event-stream")
 
-	client := buildHTTPClient(c.cfg.InsecureTLS)
+	client := buildHTTPClient(c.cfg.TLSConfig)
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)

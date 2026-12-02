@@ -65,15 +65,15 @@ func (vc VendorConfig) AlertSSEURL() string {
 	}
 }
 
-// buildHTTPClient returns an HTTP client. When insecure is true, TLS
-// verification is skipped (required for BMCs with self-signed certificates).
-func buildHTTPClient(insecure bool) *http.Client {
-	if !insecure {
+// buildHTTPClient returns an HTTP client configured with the given TLS settings.
+// When cfg is nil, the default transport (platform root CAs) is used.
+func buildHTTPClient(cfg *tls.Config) *http.Client {
+	if cfg == nil {
 		return &http.Client{}
 	}
 	return &http.Client{
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+			TLSClientConfig: cfg,
 		},
 	}
 }
@@ -90,8 +90,8 @@ type eventServiceResponse struct {
 
 // ProbeEventService fetches /redfish/v1/EventService from the given BMC host
 // and returns the vendor configuration for SSE collection.
-func ProbeEventService(ctx context.Context, host, username, password string, insecureTLS bool) (VendorConfig, error) {
-	client := buildHTTPClient(insecureTLS)
+func ProbeEventService(ctx context.Context, host, username, password string, tlsCfg *tls.Config) (VendorConfig, error) {
+	client := buildHTTPClient(tlsCfg)
 	url := fmt.Sprintf("https://%s/redfish/v1/EventService", host)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

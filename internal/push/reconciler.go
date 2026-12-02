@@ -523,14 +523,16 @@ func (r *SubscriptionReconciler) FireTestEvent(ctx context.Context, bmcName, hos
 // Production Redfish client
 // ---------------------------------------------------------------------------
 
-type defaultClientFactory struct{}
+type defaultClientFactory struct {
+	tlsCfg *tls.Config
+}
 
 func (f *defaultClientFactory) NewClient(_ context.Context, host, username, password string) (Client, error) {
 	return &redfishClient{
 		hc: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
-				TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+				TLSClientConfig:   f.tlsCfg,
 				DisableKeepAlives: true,
 			},
 		},
