@@ -89,13 +89,15 @@ func (f *fakeRedfishClient) SubmitTestEvent(_ context.Context, _ push.TestEventP
 func (f *fakeRedfishClient) Close() {}
 
 type fakeFactory struct {
-	mu     sync.Mutex
-	client *fakeRedfishClient
+	mu         sync.Mutex
+	client     *fakeRedfishClient
+	dialedHost []string // host arg recorded on each NewClient call
 }
 
-func (ff *fakeFactory) NewClient(_ context.Context, _, _, _ string) (push.Client, error) {
+func (ff *fakeFactory) NewClient(_ context.Context, host, _, _ string) (push.Client, error) {
 	ff.mu.Lock()
 	defer ff.mu.Unlock()
+	ff.dialedHost = append(ff.dialedHost, host)
 	return ff.client, nil
 }
 
@@ -139,6 +141,12 @@ func testBMCSecret(name string) *metalv1alpha1.BMCSecret {
 			metalv1alpha1.BMCSecretPasswordKeyName: []byte("pass"),
 		},
 	}
+}
+
+func testBMCWithHostname(name, ip, hostname string) *metalv1alpha1.BMC {
+	b := testBMC(name, ip)
+	b.Spec.Hostname = &hostname
+	return b
 }
 
 func testBMCTelemetry(name string, mode telemetryv1alpha1.TelemetryMode) *telemetryv1alpha1.BMCTelemetry {
@@ -223,7 +231,7 @@ func TestSubscriptionReconciler_doesNotDuplicateExistingSubscriptions(t *testing
 	fc := &fakeRedfishClient{
 		subs: []push.Subscription{
 			{
-				URI:         "/redfish/v1/EventService/Subscriptions/1",
+				URI:         testSubscriptionURI1,
 				Destination: receiverURL + "/serverevents/" + subID + "/metricsreport/" + bmcName,
 				EventFormat: testEventFormatMetrics,
 			},
@@ -263,7 +271,7 @@ func TestSubscriptionReconciler_deletesSubscriptionsWhenModeNotMetricReport(t *t
 	fc := &fakeRedfishClient{
 		subs: []push.Subscription{
 			{
-				URI:         "/redfish/v1/EventService/Subscriptions/1",
+				URI:         testSubscriptionURI1,
 				Destination: receiverURL + "/serverevents/" + subID + "/metricsreport/" + bmcName,
 				EventFormat: testEventFormatMetrics,
 			},
@@ -399,6 +407,116 @@ func TestSubscriptionReconciler_slotsFullRequeues(t *testing.T) {
 	}
 	if result.RequeueAfter == 0 {
 		t.Error("expected RequeueAfter > 0 when subscription slots are exhausted")
+	}
+}
+
+func TestSubscriptionReconciler_dialHostnameNotIP(t *testing.T) {
+	const ip = "10.0.0.1"
+	const hostname = "bmc-hostname.example.com"
+
+	cases := []struct {
+		name     string
+		bmc      func() *metalv1alpha1.BMC
+		wantHost string
+	}{
+		{
+			name:     "hostname set — dials hostname not IP",
+			bmc:      func() *metalv1alpha1.BMC { return testBMCWithHostname("node1", ip, hostname) },
+			wantHost: hostname,
+		},
+		{
+			name:     "hostname absent — falls back to IP",
+			bmc:      func() *metalv1alpha1.BMC { return testBMC("node1", ip) },
+			wantHost: ip,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := &fakeRedfishClient{}
+			ff := &fakeFactory{client: fc}
+			bt := testBMCTelemetry("node1-metrics", telemetryv1alpha1.TelemetryModeMetricReport)
+			sec := testBMCSecret("node1")
+
+			r := newReconciler(t, ff, "http://receiver:9093", "sub1", tc.bmc(), bt, sec)
+			if _, err := reconcileOnce(t, r, "node1"); err != nil {
+				t.Fatalf("Reconcile: %v", err)
+			}
+
+			ff.mu.Lock()
+			hosts := append([]string(nil), ff.dialedHost...)
+			ff.mu.Unlock()
+
+			if len(hosts) == 0 {
+				t.Fatal("expected NewClient to be called at least once")
+			}
+			for _, h := range hosts {
+				if h != tc.wantHost {
+					t.Errorf("NewClient dialed %q, want %q", h, tc.wantHost)
+				}
+			}
+		})
+	}
+}
+
+func TestDeleteSubscriptions_dialHostnameNotIP(t *testing.T) {
+	const ip = "10.0.0.1"
+	const hostname = "bmc-hostname.example.com"
+	const receiverURL = "http://receiver:9093"
+	const subID = "sub1"
+	const bmcName = "node1"
+
+	existingSubs := []push.Subscription{
+		{
+			URI:         testSubscriptionURI1,
+			Destination: receiverURL + "/serverevents/" + subID + "/metricsreport/" + bmcName,
+			EventFormat: testEventFormatMetrics,
+		},
+	}
+
+	cases := []struct {
+		name     string
+		bmc      func() *metalv1alpha1.BMC
+		wantHost string
+	}{
+		{
+			name:     "hostname set — dials hostname not IP",
+			bmc:      func() *metalv1alpha1.BMC { return testBMCWithHostname(bmcName, ip, hostname) },
+			wantHost: hostname,
+		},
+		{
+			name:     "hostname absent — falls back to IP",
+			bmc:      func() *metalv1alpha1.BMC { return testBMC(bmcName, ip) },
+			wantHost: ip,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := &fakeRedfishClient{subs: append([]push.Subscription(nil), existingSubs...)}
+			ff := &fakeFactory{client: fc}
+			// SSE mode — no MetricReport BMCTelemetry — triggers deletion of existing subs.
+			bt := testBMCTelemetry(bmcName+"-metrics", telemetryv1alpha1.TelemetryModeSSE)
+			sec := testBMCSecret(bmcName)
+
+			r := newReconciler(t, ff, receiverURL, subID, tc.bmc(), bt, sec)
+			if _, err := reconcileOnce(t, r, bmcName); err != nil {
+				t.Fatalf("Reconcile: %v", err)
+			}
+
+			ff.mu.Lock()
+			hosts := append([]string(nil), ff.dialedHost...)
+			ff.mu.Unlock()
+
+			if len(hosts) == 0 {
+				t.Fatal("expected NewClient to be called at least once during deletion")
+			}
+			for _, h := range hosts {
+				if h != tc.wantHost {
+					t.Errorf("NewClient dialed %q, want %q", h, tc.wantHost)
+				}
+			}
+		})
 	}
 }
 

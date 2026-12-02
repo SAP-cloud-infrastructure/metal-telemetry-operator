@@ -10,4 +10,5 @@ const (
 	testMinFirmware        = "2.0.0"
 	testEventFormatMetrics = "MetricReport"
 	testEventFormatAlerts  = "Event"
+	testSubscriptionURI1   = "/redfish/v1/EventService/Subscriptions/1"
 )
