@@ -57,6 +57,8 @@ github.com/perses/plugins/datasourcevariable v0.7.0-beta.6/go.mod h1:UkPnqv3WTmR
 github.com/perses/plugins/datasourcevariable v0.7.0-beta.7/go.mod h1:tneoEf5cxZTukFXSHX9EqkNrzwNkzx2YNOVEgdvsm9Y=
 github.com/perses/plugins/datasourcevariable v0.7.0-beta.7.0.20261007133836-f6cad5797c91 h1:iQHbT1DmUdsan+7aerbCX4Xk4Tg9XYZ4zBiskBufV28=
 github.com/perses/plugins/datasourcevariable v0.7.0-beta.7.0.20261007133836-f6cad5797c91/go.mod h1:oVkB0eZyPCD81me29bUur+dZj+6XkyhHeCy2JMF/ESk=
+github.com/perses/plugins/datasourcevariable v0.7.1 h1:J90Ak4qWuDfVOVHT3ebvyOoZNhOio1AjRmMkZIMqzOM=
+github.com/perses/plugins/datasourcevariable v0.7.1/go.mod h1:FVMOuQ6azT4z/sWc/ZPo7eq6umE67rqfhIZE8i2/Kc0=
 github.com/perses/plugins/prometheus v0.58.0 h1:9bJYloepRXUcFzPf30/bt6jU8Nj4CCPKNWPtOW8gvM4=
 github.com/perses/plugins/prometheus v0.58.0/go.mod h1:oBDxlUgQvrSRVPqFIG8+nMLDticPrUdrj8y0YnZDyp0=
 github.com/perses/plugins/prometheus v0.59.0-beta.7.0.20261007133836-f6cad5797c91 h1:eXMBrYijrkTBfc7um889YJPx9nBA7PFmb1jgehoi+tY=
