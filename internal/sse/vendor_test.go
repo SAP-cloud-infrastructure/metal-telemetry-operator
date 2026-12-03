@@ -5,7 +5,6 @@ package sse_test
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sse"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 type eventServiceFixture struct {
@@ -47,7 +47,7 @@ func TestProbeEventService_hpeILO_MetricReport(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestProbeEventService_noSSEURI_serviceDisabled(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestProbeEventService_vendorSpecificPathWithFilter(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestProbeEventService_standardSSEPath(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestProbeEventService_dellIDRAC10(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestProbeEventService_dellIDRAC9(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestAlertSSEURL_unquoted(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestAlertSSEURL_quoted(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestAlertSSEURL_emptyWhenNotSSEMode(t *testing.T) {
 	})
 	defer shutdown()
 
-	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", &tls.Config{InsecureSkipVerify: true})
+	cfg, err := sse.ProbeEventService(context.Background(), host, "admin", "pass", bmctls.NewDynamicPool(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

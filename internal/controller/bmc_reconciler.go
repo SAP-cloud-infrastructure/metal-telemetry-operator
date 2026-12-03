@@ -15,7 +15,6 @@ package controller
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"regexp"
@@ -31,8 +30,12 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	metalv1alpha1 "github.com/ironcore-dev/metal-operator/api/v1alpha1"
 
@@ -43,6 +46,7 @@ import (
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink"
 	prometheusSink "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink/prometheus"
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sse"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 const reasonProbeFailed = "ProbeFailed"
@@ -52,7 +56,7 @@ type BMCReconciler struct {
 	client.Client
 	Scheme                *runtime.Scheme
 	MaxConcurrentConnects int
-	TLSConfig             *tls.Config
+	TLSProvider           bmctls.TLSProvider
 	// ConfigLoader provides live-reloaded push pipeline configuration (exclusion
 	// rules and mode overrides). Optional; when nil the push config path is skipped.
 	ConfigLoader *push.ConfigLoader
@@ -195,11 +199,33 @@ func (r *BMCReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 	}
 
-	return ctrl.NewControllerManagedBy(mgr).
+	bldr := ctrl.NewControllerManagedBy(mgr).
 		For(&metalv1alpha1.BMC{}).
 		Owns(&telemetryv1alpha1.BMCTelemetry{}).
-		Named("bmc-telemetry").
-		Complete(r)
+		Named("bmc-telemetry")
+
+	if r.TLSProvider != nil {
+		poolChangeCh := make(chan event.GenericEvent, 1)
+		r.TLSProvider.Subscribe(poolChangeCh)
+		c := mgr.GetClient()
+		bldr = bldr.WatchesRawSource(source.Channel(poolChangeCh,
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, _ client.Object) []reconcile.Request {
+				var bmcList metalv1alpha1.BMCList
+				if err := c.List(ctx, &bmcList); err != nil {
+					return nil
+				}
+				reqs := make([]reconcile.Request, len(bmcList.Items))
+				for i := range bmcList.Items {
+					reqs[i] = reconcile.Request{
+						NamespacedName: types.NamespacedName{Name: bmcList.Items[i].Name},
+					}
+				}
+				return reqs
+			}),
+		))
+	}
+
+	return bldr.Complete(r)
 }
 
 // SetSSETestFilter wires the push reconciler's ConsumeIfTest into the SSE
@@ -283,13 +309,18 @@ func (r *BMCReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 	}
 
 	// Start or update the SSE connections — one for metrics (MetricReport filter), one for alerts (Event filter).
+	var tlsGen uint64
+	if r.TLSProvider != nil {
+		tlsGen = r.TLSProvider.Generation()
+	}
 	baseCfg := sse.ConnConfig{
-		BMCName:   bmc.Name,
-		Host:      host,
-		Username:  username,
-		Password:  password,
-		Vendor:    vendorCfg,
-		TLSConfig: r.TLSConfig,
+		BMCName:       bmc.Name,
+		Host:          host,
+		Username:      username,
+		Password:      password,
+		Vendor:        vendorCfg,
+		TLSProvider:   r.TLSProvider,
+		TLSGeneration: tlsGen,
 	}
 	metricsCfg := baseCfg
 	metricsCfg.StreamKind = telemetryv1alpha1.StreamKindMetrics
@@ -390,7 +421,7 @@ func (r *BMCReconciler) probeEventServiceForBMC(
 
 	// In strict TLS mode, connections must use the hostname for SNI validation.
 	// Fail fast when hostname is unset to avoid silently falling back to IP.
-	isInsecure := r.TLSConfig != nil && r.TLSConfig.InsecureSkipVerify
+	isInsecure := r.TLSProvider != nil && r.TLSProvider.Insecure()
 	if !isInsecure {
 		if bmc.Spec.Hostname == nil {
 			err := fmt.Errorf("insecureTLS=false requires bmc.spec.hostname to be set, " +
@@ -414,7 +445,7 @@ func (r *BMCReconciler) probeEventServiceForBMC(
 		host = *bmc.Spec.Hostname
 	}
 
-	vendorCfg, err = sse.ProbeEventService(ctx, host, username, password, r.TLSConfig)
+	vendorCfg, err = sse.ProbeEventService(ctx, host, username, password, r.TLSProvider)
 	if err != nil {
 		log.Error(err, "EventService probe failed")
 		var count int
@@ -748,7 +779,7 @@ func (r *BMCReconciler) effectiveSSERequeueInterval() time.Duration {
 
 // prewarmAlertGauge restores the critical alert gauge state after a pod restart by
 // reading the CriticalEventReceived condition from every Server in the cache.
-func prewarmAlertGauge(ctx context.Context, c client.Client, handler *criticalevent.ConditionHandler) error {
+func prewarmAlertGauge(ctx context.Context, c client.Client, condHandler *criticalevent.ConditionHandler) error {
 	serverList := &metalv1alpha1.ServerList{}
 	if err := c.List(ctx, serverList); err != nil {
 		return fmt.Errorf("list Servers: %w", err)
@@ -760,9 +791,9 @@ func prewarmAlertGauge(ctx context.Context, c client.Client, handler *criticalev
 		}
 		cond := meta.FindStatusCondition(srv.Status.Conditions, criticalevent.CriticalEventConditionType)
 		if cond != nil && cond.Status == metav1.ConditionTrue {
-			handler.SetAlertGauge(srv.Spec.BMCRef.Name, 1)
+			condHandler.SetAlertGauge(srv.Spec.BMCRef.Name, 1)
 		} else if cond != nil {
-			handler.SetAlertGauge(srv.Spec.BMCRef.Name, 0)
+			condHandler.SetAlertGauge(srv.Spec.BMCRef.Name, 0)
 		}
 	}
 	return nil

@@ -6,11 +6,11 @@ package push
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -28,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	telemetryv1alpha1 "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/api/v1alpha1"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 // ErrSubscriptionSlotsFull is returned when a BMC rejects a subscription POST
@@ -534,15 +535,19 @@ func bmcHost(bmc *metalv1alpha1.BMC) string {
 // ---------------------------------------------------------------------------
 
 type defaultClientFactory struct {
-	tlsCfg *tls.Config
+	tlsProvider bmctls.TLSProvider
 }
 
 func (f *defaultClientFactory) NewClient(_ context.Context, host, username, password string) (Client, error) {
+	var dialTLS func(context.Context, string, string) (net.Conn, error)
+	if f.tlsProvider != nil {
+		dialTLS = f.tlsProvider.DialTLSFunc("")
+	}
 	return &redfishClient{
 		hc: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
-				TLSClientConfig:   f.tlsCfg,
+				DialTLSContext:    dialTLS,
 				DisableKeepAlives: true,
 			},
 		},

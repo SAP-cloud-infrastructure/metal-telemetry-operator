@@ -171,5 +171,6 @@ func configEqual(a, b ConnConfig) bool {
 		a.Vendor.SSEURI == b.Vendor.SSEURI &&
 		a.Vendor.Mode == b.Vendor.Mode &&
 		a.Vendor.FilterSyntax == b.Vendor.FilterSyntax &&
-		a.StreamKind == b.StreamKind
+		a.StreamKind == b.StreamKind &&
+		a.TLSGeneration == b.TLSGeneration
 }

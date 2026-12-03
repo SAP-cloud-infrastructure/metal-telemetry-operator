@@ -6,12 +6,13 @@ package sse
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 // Mode describes how SSE telemetry is available on a BMC.
@@ -65,15 +66,16 @@ func (vc VendorConfig) AlertSSEURL() string {
 	}
 }
 
-// buildHTTPClient returns an HTTP client configured with the given TLS settings.
-// When cfg is nil, the default transport (platform root CAs) is used.
-func buildHTTPClient(cfg *tls.Config) *http.Client {
-	if cfg == nil {
+// buildHTTPClient returns an HTTP client whose transport uses the given TLSProvider
+// to dial TLS connections. The serverName is used for SNI; pass the BMC host name.
+// When provider is nil, the default transport (platform root CAs) is used.
+func buildHTTPClient(provider bmctls.TLSProvider, serverName string) *http.Client {
+	if provider == nil {
 		return &http.Client{}
 	}
 	return &http.Client{
 		Transport: &http.Transport{
-			TLSClientConfig: cfg,
+			DialTLSContext: provider.DialTLSFunc(serverName),
 		},
 	}
 }
@@ -90,8 +92,8 @@ type eventServiceResponse struct {
 
 // ProbeEventService fetches /redfish/v1/EventService from the given BMC host
 // and returns the vendor configuration for SSE collection.
-func ProbeEventService(ctx context.Context, host, username, password string, tlsCfg *tls.Config) (VendorConfig, error) {
-	client := buildHTTPClient(tlsCfg)
+func ProbeEventService(ctx context.Context, host, username, password string, provider bmctls.TLSProvider) (VendorConfig, error) {
+	client := buildHTTPClient(provider, host)
 	url := fmt.Sprintf("https://%s/redfish/v1/EventService", host)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
