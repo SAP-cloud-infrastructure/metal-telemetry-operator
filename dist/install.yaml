@@ -335,6 +335,8 @@ rules:
   verbs:
   - create
   - get
+  - list
+  - watch
 - apiGroups:
   - ""
   - events.k8s.io
@@ -343,6 +345,14 @@ rules:
   verbs:
   - create
   - patch
+- apiGroups:
+  - certificates.k8s.io
+  resources:
+  - clustertrustbundles
+  verbs:
+  - get
+  - list
+  - watch
 - apiGroups:
   - metal.ironcore.dev
   resources:
