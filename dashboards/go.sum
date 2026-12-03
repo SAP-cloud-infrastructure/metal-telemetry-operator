@@ -75,6 +75,8 @@ github.com/perses/plugins/table v0.13.0 h1:lEBts7k2qsvZ9bw3zyYSPx/+K0E4aUZPw5OPE
 github.com/perses/plugins/table v0.13.0/go.mod h1:Se/GGhYWbisqgNUFDK9Ik58MSn9Hst6oTUMZNVK7aEM=
 github.com/perses/plugins/table v0.14.0-beta.7.0.20261007133836-f6cad5797c91 h1:MTY5PTnoPO8bxYOQCHygnvi6oUXcJInMu6bvYq+X3Yo=
 github.com/perses/plugins/table v0.14.0-beta.7.0.20261007133836-f6cad5797c91/go.mod h1:qyvFQ53YR8jBx9klk9F1cqOAyP969DyXKYmMf8nkynQ=
+github.com/perses/plugins/table v0.14.1 h1:YqC81kEhzAdwjZBHPWsrPBi9h9/DsOpMo8VzfG0Ro3o=
+github.com/perses/plugins/table v0.14.1/go.mod h1:UGhLnUZiabsKCkxIT9HzaXbnqoBi1hN7o8VfU2IvGf8=
 github.com/perses/plugins/timeserieschart v0.13.0 h1:FQqAAqXyaLsoLeZocoh0mhIj9GASXxqbHDC8h6DNqTU=
 github.com/perses/plugins/timeserieschart v0.13.0/go.mod h1:nfSKLYdmxVEUgkHUzcBFzGpymr3f7BA6ivCH9xXG9co=
 github.com/perses/plugins/timeserieschart v0.14.0-beta.8 h1:Huju9Tt58tBOI8kAZsPfJE3ZjaefIIrOgFRiYZN3PT8=
