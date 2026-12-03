@@ -31,6 +31,7 @@ import (
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/controller"
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/push"
 	prometheusSink "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink/prometheus"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -61,6 +62,9 @@ func main() {
 	var pushSharedSecretName string
 	var bmcInsecureTLS bool
 	var bmcCABundleFile string
+	var bmcCASecretName string
+	var bmcCASecretNamespace string
+	var bmcSignerName string
 	tlsOpts := make([]func(*tls.Config), 0, 1)
 
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metrics endpoint binds to.")
@@ -95,6 +99,14 @@ func main() {
 	flag.StringVar(&bmcCABundleFile, "bmc-ca-bundle-file", "/etc/ssl/bmc-certs/ca-bundle.pem",
 		"Path to a PEM CA bundle to use as the trust anchor for all outbound BMC TLS connections. "+
 			"If absent, the platform root CA store is used. Loaded once at startup.")
+	flag.StringVar(&bmcCASecretName, "bmc-ca-secret-name", "",
+		"Name of a Kubernetes Secret (data key ca.crt or tls.crt) to trust as CA for outbound BMC TLS. "+
+			"The Secret is watched and the trust pool reloads on change without a pod restart.")
+	flag.StringVar(&bmcCASecretNamespace, "bmc-ca-secret-namespace", "",
+		"Namespace of the Secret named by --bmc-ca-secret-name. Defaults to --bmc-config-namespace when empty.")
+	flag.StringVar(&bmcSignerName, "bmc-signer-name", "",
+		"spec.signerName of a ClusterTrustBundle to trust as CA for outbound BMC TLS. "+
+			"The ClusterTrustBundle is watched and the pool reloads on change without a pod restart.")
 
 	// Disable HTTP/2 to avoid stream cancellation CVEs.
 	disableHTTP2 := func(c *tls.Config) {
@@ -110,23 +122,41 @@ func main() {
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
-	// Build the unified *tls.Config for all outbound BMC connections.
-	bmcTLSConfig, err := buildBMCTLSConfig(bmcInsecureTLS, bmcCABundleFile)
-	if err != nil {
-		setupLog.Error(err, "Failed to build BMC TLS config")
-		os.Exit(1)
+	// Build the unified DynamicPool for all outbound BMC connections.
+	bmcPool := bmctls.NewDynamicPool(bmcInsecureTLS)
+	if !bmcInsecureTLS {
+		if pem, err := loadPEMFile(bmcCABundleFile); err != nil {
+			setupLog.Error(err, "Failed to load BMC CA bundle file")
+			os.Exit(1)
+		} else if pem != nil {
+			if err := validatePEM(bmcCABundleFile, pem); err != nil {
+				setupLog.Error(err, "Failed to parse BMC CA bundle file")
+				os.Exit(1)
+			}
+			bmcPool.SetSource("file", pem)
+		}
 	}
 
-	// When push mode is configured, restrict the ConfigMap informer to the push
-	// config namespace. Without this, GetInformer registers a cluster-scoped watch
-	// requiring cluster-wide list/watch RBAC that the operator does not have.
+	// Restrict ConfigMap and Secret informers to their target namespaces. Without this,
+	// GetInformer registers a cluster-scoped watch requiring cluster-wide RBAC.
+	caSecretNS := bmcCASecretNamespace
+	if caSecretNS == "" {
+		caSecretNS = bmcConfigNamespace
+	}
 	cacheOpts := cache.Options{}
-	if bmcConfigNamespace != "" {
-		cacheOpts.ByObject = map[client.Object]cache.ByObject{
-			&corev1.ConfigMap{}: {
+	if bmcConfigNamespace != "" || (bmcCASecretName != "" && caSecretNS != "") {
+		byObj := map[client.Object]cache.ByObject{}
+		if bmcConfigNamespace != "" {
+			byObj[&corev1.ConfigMap{}] = cache.ByObject{
 				Namespaces: map[string]cache.Config{bmcConfigNamespace: {}},
-			},
+			}
 		}
+		if bmcCASecretName != "" && caSecretNS != "" {
+			byObj[&corev1.Secret{}] = cache.ByObject{
+				Namespaces: map[string]cache.Config{caSecretNS: {}},
+			}
+		}
+		cacheOpts.ByObject = byObj
 	}
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
@@ -175,13 +205,29 @@ func main() {
 		Client:                mgr.GetClient(),
 		Scheme:                mgr.GetScheme(),
 		MaxConcurrentConnects: maxConcurrentConnects,
-		TLSConfig:             bmcTLSConfig,
+		TLSProvider:           bmcPool,
 		ConfigLoader:          pushLoader,
 		Sink:                  sharedSink,
 	}
 	if err := bmcReconciler.SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "BMC")
 		os.Exit(1)
+	}
+
+	// Register source reconcilers that watch external CA material and feed the pool.
+	if bmcCASecretName != "" {
+		ss := bmctls.NewSecretSource(mgr.GetClient(), bmcPool, bmcCASecretName, caSecretNS)
+		if err := ss.SetupWithManager(mgr); err != nil {
+			setupLog.Error(err, "Failed to set up CA Secret source reconciler")
+			os.Exit(1)
+		}
+	}
+	if bmcSignerName != "" {
+		cs := bmctls.NewCTBSource(mgr.GetClient(), bmcPool, bmcSignerName)
+		if err := cs.SetupWithManager(mgr); err != nil {
+			setupLog.Error(err, "Failed to set up ClusterTrustBundle source reconciler")
+			os.Exit(1)
+		}
 	}
 
 	if pushEventsAddr != "" && pushReceiverURL != "" {
@@ -194,7 +240,7 @@ func main() {
 			BmcConfigName:      bmcConfigName,
 			BmcConfigNamespace: bmcConfigNamespace,
 			SharedSecretName:   pushSharedSecretName,
-			TLSConfig:          bmcTLSConfig,
+			TLSProvider:        bmcPool,
 			Sink:               sharedSink,
 			EventSink:          bmcReconciler.AlertEventSink,
 			StatusWriter:       bmcReconciler,
@@ -230,29 +276,28 @@ func main() {
 	}
 }
 
-// buildBMCTLSConfig constructs the *tls.Config used for all outbound BMC connections.
-// Three states:
-//   - insecure=true  → {InsecureSkipVerify: true}
-//   - bundle loaded  → {RootCAs: pool}
-//   - otherwise      → nil (platform root CAs, standard validation)
-func buildBMCTLSConfig(insecure bool, bundleFile string) (*tls.Config, error) {
-	if insecure {
-		return &tls.Config{InsecureSkipVerify: true}, nil //nolint:gosec
-	}
-	_, err := os.Stat(bundleFile)
+// loadPEMFile reads PEM bytes from path. Returns (nil, nil) when the file is absent,
+// (nil, err) on other errors, and (pem, nil) when the file is read successfully.
+func loadPEMFile(path string) ([]byte, error) {
+	_, err := os.Stat(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("stat BMC CA bundle %q: %w", bundleFile, err)
+		return nil, fmt.Errorf("stat %q: %w", path, err)
 	}
-	pem, err := os.ReadFile(bundleFile)
+	pem, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read BMC CA bundle %q: %w", bundleFile, err)
+		return nil, fmt.Errorf("read %q: %w", path, err)
 	}
+	return pem, nil
+}
+
+// validatePEM checks that pem contains at least one valid X.509 certificate.
+func validatePEM(path string, pem []byte) error {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pem) {
-		return nil, fmt.Errorf("BMC CA bundle %q contains no valid PEM certificates", bundleFile)
+		return fmt.Errorf("%q: no valid X.509 certificates found in PEM bundle", path)
 	}
-	return &tls.Config{RootCAs: pool}, nil
+	return nil
 }

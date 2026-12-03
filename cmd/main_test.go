@@ -13,34 +13,36 @@ import (
 	"testing"
 )
 
-func TestBuildBMCTLSConfig_insecure(t *testing.T) {
-	cfg, err := buildBMCTLSConfig(true, "/nonexistent/path")
+func TestLoadPEMFile_absent(t *testing.T) {
+	got, err := loadPEMFile("/nonexistent/path/ca.pem")
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("unexpected error for absent file: %v", err)
 	}
-	if cfg == nil {
-		t.Fatal("expected non-nil *tls.Config for insecure mode")
-	}
-	if !cfg.InsecureSkipVerify {
-		t.Error("expected InsecureSkipVerify=true for insecure mode")
+	if got != nil {
+		t.Errorf("expected nil for absent file, got %d bytes", len(got))
 	}
 }
 
-func TestBuildBMCTLSConfig_noBundle(t *testing.T) {
-	cfg, err := buildBMCTLSConfig(false, "/nonexistent/bundle.pem")
+func TestLoadPEMFile_present(t *testing.T) {
+	dir := t.TempDir()
+	pemPath := filepath.Join(dir, "ca.pem")
+	content := []byte("hello")
+	if err := os.WriteFile(pemPath, content, 0o600); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	got, err := loadPEMFile(pemPath)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg != nil {
-		t.Errorf("expected nil *tls.Config when bundle is absent, got %+v", cfg)
+	if string(got) != string(content) {
+		t.Errorf("content mismatch: got %q, want %q", got, content)
 	}
 }
 
-func TestBuildBMCTLSConfig_withBundle(t *testing.T) {
+func TestValidatePEM_valid(t *testing.T) {
 	dir := t.TempDir()
 	pemPath := filepath.Join(dir, "ca-bundle.pem")
 
-	// Use httptest's self-signed cert as a loadable CA bundle.
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -61,32 +63,20 @@ func TestBuildBMCTLSConfig_withBundle(t *testing.T) {
 		t.Fatalf("write test cert: %v", err)
 	}
 
-	cfg, err := buildBMCTLSConfig(false, pemPath)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if cfg == nil {
-		t.Fatal("expected non-nil *tls.Config when bundle is present")
-	}
-	if cfg.InsecureSkipVerify {
-		t.Error("expected InsecureSkipVerify=false when using custom CA bundle")
-	}
-	if cfg.RootCAs == nil {
-		t.Error("expected non-nil RootCAs pool when bundle is loaded")
+	if err := validatePEM(pemPath, buf); err != nil {
+		t.Errorf("unexpected error for valid PEM: %v", err)
 	}
 }
 
-func TestBuildBMCTLSConfig_invalidBundle(t *testing.T) {
+func TestValidatePEM_invalid(t *testing.T) {
 	dir := t.TempDir()
 	pemPath := filepath.Join(dir, "bad.pem")
-	if err := os.WriteFile(pemPath, []byte("not a cert"), 0o600); err != nil {
+	content := []byte("not a cert")
+	if err := os.WriteFile(pemPath, content, 0o600); err != nil {
 		t.Fatalf("write bad cert: %v", err)
 	}
 
-	_, err := buildBMCTLSConfig(false, pemPath)
-	if err == nil {
+	if err := validatePEM(pemPath, content); err == nil {
 		t.Error("expected error for invalid PEM, got nil")
 	}
 }
-
-// Silence unused import lint — tls is used by the InsecureSkipVerify check.

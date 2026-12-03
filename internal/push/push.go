@@ -5,7 +5,6 @@ package push
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 
 	"github.com/go-logr/logr"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink"
 	prometheusSink "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink/prometheus"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 	ctrl "sigs.k8s.io/controller-runtime"
 )
 
@@ -70,10 +70,9 @@ type Options struct {
 	// intervals, etc.) to the subscription reconciler. Typically the same
 	// instance wired to BMCReconciler.ConfigLoader.
 	ConfigLoader *ConfigLoader
-	// TLSConfig is the unified *tls.Config for all outbound BMC Redfish connections.
-	// When nil, the platform root CA store is used. When InsecureSkipVerify=true,
-	// certificate verification is skipped (use in test environments only).
-	TLSConfig *tls.Config
+	// TLSProvider is the TLS provider for all outbound BMC Redfish connections.
+	// When nil, the platform root CA store is used.
+	TLSProvider bmctls.TLSProvider
 	// Log is the logger; defaults to the controller-runtime logger.
 	Log logr.Logger
 }
@@ -129,7 +128,7 @@ func AddTo(mgr ctrl.Manager, opts *Options) error {
 		ReceiverURL:  opts.ReceiverURL,
 		SubscriberID: opts.SubscriberID,
 		Log:          log.WithName("reconciler"),
-		Factory:      &defaultClientFactory{tlsCfg: opts.TLSConfig},
+		Factory:      &defaultClientFactory{tlsProvider: opts.TLSProvider},
 	}
 	if opts.ConfigLoader != nil {
 		reconcilerCfg.ConfigLoader = opts.ConfigLoader.Config

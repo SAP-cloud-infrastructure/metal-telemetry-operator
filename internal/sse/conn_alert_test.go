@@ -5,7 +5,6 @@ package sse_test
 
 import (
 	"context"
-	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	telemetryv1alpha1 "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/api/v1alpha1"
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink"
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sse"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 // alertSSEServer returns a TLS test server that sends one real alert event and one
@@ -110,7 +110,7 @@ func TestConn_AlertEventRouting(t *testing.T) {
 		Username:   testUsername,
 		Password:   testPassword,
 		Vendor:     sse.VendorConfig{Mode: sse.ModeSSE, SSEURI: testStandardSSEURI},
-		TLSConfig:  &tls.Config{InsecureSkipVerify: true},
+		TLSProvider: bmctls.NewDynamicPool(true),
 		StreamKind: telemetryv1alpha1.StreamKindAlerts,
 	}
 
@@ -169,7 +169,7 @@ func TestConn_AlertEventRouting_NilTestFilter(t *testing.T) {
 		Username:   testUsername,
 		Password:   testPassword,
 		Vendor:     sse.VendorConfig{Mode: sse.ModeSSE, SSEURI: testStandardSSEURI},
-		TLSConfig:  &tls.Config{InsecureSkipVerify: true},
+		TLSProvider: bmctls.NewDynamicPool(true),
 		StreamKind: telemetryv1alpha1.StreamKindAlerts,
 	}
 
@@ -211,7 +211,7 @@ func TestConn_AlertEventRouting_RecordTestResult(t *testing.T) {
 		Username:   testUsername,
 		Password:   testPassword,
 		Vendor:     sse.VendorConfig{Mode: sse.ModeSSE, SSEURI: testStandardSSEURI},
-		TLSConfig:  &tls.Config{InsecureSkipVerify: true},
+		TLSProvider: bmctls.NewDynamicPool(true),
 		StreamKind: telemetryv1alpha1.StreamKindAlerts,
 	}
 

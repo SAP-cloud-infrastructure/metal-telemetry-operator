@@ -5,7 +5,6 @@ package sse_test
 
 import (
 	"context"
-	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	telemetryv1alpha1 "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/api/v1alpha1"
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sse"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 const testStandardSSEURI = "/redfish/v1/SSE"
@@ -50,7 +50,7 @@ func TestConnectionManager_StopBMC_stopsBothStreams(t *testing.T) {
 		Host:      host,
 		Username:  testUsername,
 		Password:  testPassword,
-		TLSConfig: &tls.Config{InsecureSkipVerify: true},
+		TLSProvider: bmctls.NewDynamicPool(true),
 		Vendor: sse.VendorConfig{
 			Mode:   sse.ModeSSE,
 			SSEURI: testStandardSSEURI,
@@ -109,7 +109,7 @@ func TestConnectionManager_StreamKinds_UseDistinctURLs(t *testing.T) {
 		Host:       host,
 		Username:   testUsername,
 		Password:   testPassword,
-		TLSConfig:  &tls.Config{InsecureSkipVerify: true},
+		TLSProvider:  bmctls.NewDynamicPool(true),
 		Vendor:     vendor,
 		StreamKind: telemetryv1alpha1.StreamKindMetrics,
 	}); err != nil {
@@ -120,7 +120,7 @@ func TestConnectionManager_StreamKinds_UseDistinctURLs(t *testing.T) {
 		Host:       host,
 		Username:   testUsername,
 		Password:   testPassword,
-		TLSConfig:  &tls.Config{InsecureSkipVerify: true},
+		TLSProvider:  bmctls.NewDynamicPool(true),
 		Vendor:     vendor,
 		StreamKind: telemetryv1alpha1.StreamKindAlerts,
 	}); err != nil {
@@ -173,7 +173,7 @@ func TestConnectionManager_StopBMC_leavesOtherBMC(t *testing.T) {
 			Host:       host,
 			Username:   testUsername,
 			Password:   testPassword,
-			TLSConfig:  &tls.Config{InsecureSkipVerify: true},
+			TLSProvider:  bmctls.NewDynamicPool(true),
 			Vendor:     sse.VendorConfig{Mode: sse.ModeSSE, SSEURI: testStandardSSEURI},
 			StreamKind: kind,
 		}
@@ -203,4 +203,32 @@ func TestConnectionManager_StopBMC_leavesOtherBMC(t *testing.T) {
 	}
 
 	mgr.StopAll()
+}
+
+func TestConfigEqual_TLSGenerationDifference(t *testing.T) {
+	base := sse.ConnConfig{
+		Host:          "bmc.example.com",
+		Username:      "user",
+		Password:      "pass",
+		TLSProvider:   bmctls.NewDynamicPool(false),
+		TLSGeneration: 1,
+		Vendor: sse.VendorConfig{
+			Mode:   sse.ModeSSE,
+			SSEURI: "/redfish/v1/SSE",
+		},
+		StreamKind: telemetryv1alpha1.StreamKindMetrics,
+	}
+
+	// Same generation → equal.
+	same := base
+	if !sse.ConfigEqualForTest(base, same) {
+		t.Error("identical configs should be equal")
+	}
+
+	// Different TLSGeneration → not equal.
+	diff := base
+	diff.TLSGeneration = 2
+	if sse.ConfigEqualForTest(base, diff) {
+		t.Error("configs differing only in TLSGeneration should not be equal")
+	}
 }

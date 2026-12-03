@@ -292,6 +292,75 @@ data:
         minFirmware: "3.0.0"
 ```
 
+## BMC TLS Configuration
+
+The operator establishes outbound TLS connections to each BMC for SSE streaming and push subscriptions. By default it uses the platform root CA store. The flags below let you supply additional trust anchors and enable live-reload without a pod restart.
+
+### Flag reference
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--bmc-insecure-tls` | `false` | Disable TLS certificate verification for all outbound BMC connections. Use only in test environments with self-signed certificates. |
+| `--bmc-ca-bundle-file` | `/etc/ssl/bmc-certs/ca-bundle.pem` | Path to a PEM CA bundle to load as a trust anchor at startup. If the file is absent the flag is silently ignored. Reloading requires a pod restart. |
+| `--bmc-ca-secret-name` | _(empty)_ | Name of a Kubernetes Secret whose `ca.crt` (or `tls.crt`) data key is added to the trust pool. The Secret is watched and the pool reloads on change without a pod restart. |
+| `--bmc-ca-secret-namespace` | _(defaults to `--bmc-config-namespace`)_ | Namespace of the Secret named by `--bmc-ca-secret-name`. |
+| `--bmc-signer-name` | _(empty)_ | `spec.signerName` of a `ClusterTrustBundle` to add to the trust pool. The bundle is watched and the pool reloads on change without a pod restart. If the `ClusterTrustBundle` CRD is not installed the flag is silently ignored. |
+
+All active sources are merged into one pool (union). `--bmc-insecure-tls=true` overrides all pool logic — the pool is not built and certificate verification is skipped.
+
+### Use-case examples
+
+**1. Insecure / test mode**
+
+For lab environments where BMCs use self-signed certificates:
+
+```yaml
+args:
+  - --bmc-insecure-tls=true
+```
+
+**2. Static file bundle**
+
+Mount a PEM bundle via ConfigMap or secret and point the operator at it:
+
+```yaml
+args:
+  - --bmc-ca-bundle-file=/etc/ssl/bmc-certs/ca-bundle.pem
+volumeMounts:
+  - name: bmc-certs
+    mountPath: /etc/ssl/bmc-certs
+    readOnly: true
+volumes:
+  - name: bmc-certs
+    configMap:
+      name: bmc-ca-bundle
+```
+
+The file is read once at startup. To reload, restart the pod.
+
+**3. Live-reload via Secret (vault-agent, cert-manager, ESO)**
+
+Pair with any tool that keeps a Secret up to date — vault-agent sidecar injection, External Secrets Operator, or a cert-manager `Certificate` with `spec.secretTemplate`. The operator watches the Secret and reloads the pool on change without a pod restart:
+
+```yaml
+args:
+  - --bmc-ca-secret-name=bmc-ca
+  - --bmc-ca-secret-namespace=metal-operator-system
+```
+
+The Secret must contain a `ca.crt` key (or `tls.crt` as a fallback) with PEM-encoded CA certificates.
+
+**4. ClusterTrustBundle for Kubernetes-native signer trust**
+
+When a Kubernetes signer publishes a `ClusterTrustBundle` (e.g. the SAP PKI signer from issue #137), set `--bmc-signer-name` to its `spec.signerName`. The operator watches the bundle and reloads the pool whenever it changes:
+
+```yaml
+args:
+  - --bmc-signer-name=sap.cloud-infrastructure/metal-bmc
+```
+
+Sources 2–4 can be combined freely. All trusted CAs are merged into one pool.
+
 ## Getting Started
 - go version v1.24.6+
 - docker version 17.03+
