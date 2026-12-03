@@ -16,8 +16,8 @@ import (
 	"github.com/go-logr/logr"
 
 	telemetryv1alpha1 "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/api/v1alpha1"
-	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 	"github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/sink"
+	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
 const (

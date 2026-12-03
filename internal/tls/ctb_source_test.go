@@ -17,6 +17,11 @@ import (
 	bmctls "github.com/SAP-cloud-infrastructure/metal-telemetry-operator/internal/tls"
 )
 
+const (
+	testCTBName       = "bmc-signer"
+	testCTBSignerName = "bmc.example.com/ca"
+)
+
 func newCTBScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
 	s := runtime.NewScheme()
@@ -40,17 +45,17 @@ func reconcileCTB(t *testing.T, r *bmctls.CTBSource, name string) {
 func TestCTBSource_Create_addsToPool(t *testing.T) {
 	ca := selfSignedCA(t)
 	ctb := &certificatesv1alpha1.ClusterTrustBundle{
-		ObjectMeta: metav1.ObjectMeta{Name: "bmc-signer"},
+		ObjectMeta: metav1.ObjectMeta{Name: testCTBName},
 		Spec: certificatesv1alpha1.ClusterTrustBundleSpec{
-			SignerName:  "bmc.example.com/ca",
+			SignerName:  testCTBSignerName,
 			TrustBundle: string(ca),
 		},
 	}
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).WithObjects(ctb).Build()
 	pool := bmctls.NewDynamicPool(false)
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	if pool.BuildTLSConfig("") == nil {
 		t.Error("expected pool to be populated after create reconcile")
@@ -61,24 +66,24 @@ func TestCTBSource_Update_incrementsGeneration(t *testing.T) {
 	ca1 := selfSignedCA(t)
 	ca2 := selfSignedCA(t)
 	ctb := &certificatesv1alpha1.ClusterTrustBundle{
-		ObjectMeta: metav1.ObjectMeta{Name: "bmc-signer"},
+		ObjectMeta: metav1.ObjectMeta{Name: testCTBName},
 		Spec: certificatesv1alpha1.ClusterTrustBundleSpec{
-			SignerName:  "bmc.example.com/ca",
+			SignerName:  testCTBSignerName,
 			TrustBundle: string(ca1),
 		},
 	}
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).WithObjects(ctb).Build()
 	pool := bmctls.NewDynamicPool(false)
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 	gen1 := pool.Generation()
 
 	ctb.Spec.TrustBundle = string(ca2)
 	if err := fc.Update(context.Background(), ctb); err != nil {
 		t.Fatalf("update ctb: %v", err)
 	}
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	if pool.Generation() <= gen1 {
 		t.Error("generation should increment after update reconcile")
@@ -88,17 +93,17 @@ func TestCTBSource_Update_incrementsGeneration(t *testing.T) {
 func TestCTBSource_Delete_removesFromPool(t *testing.T) {
 	ca := selfSignedCA(t)
 	ctb := &certificatesv1alpha1.ClusterTrustBundle{
-		ObjectMeta: metav1.ObjectMeta{Name: "bmc-signer"},
+		ObjectMeta: metav1.ObjectMeta{Name: testCTBName},
 		Spec: certificatesv1alpha1.ClusterTrustBundleSpec{
-			SignerName:  "bmc.example.com/ca",
+			SignerName:  testCTBSignerName,
 			TrustBundle: string(ca),
 		},
 	}
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).WithObjects(ctb).Build()
 	pool := bmctls.NewDynamicPool(false)
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 	if pool.BuildTLSConfig("") == nil {
 		t.Fatal("expected pool to be populated before delete")
 	}
@@ -106,7 +111,7 @@ func TestCTBSource_Delete_removesFromPool(t *testing.T) {
 	if err := fc.Delete(context.Background(), ctb); err != nil {
 		t.Fatalf("delete ctb: %v", err)
 	}
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	if pool.BuildTLSConfig("") != nil {
 		t.Error("expected pool to be empty after delete reconcile")
@@ -118,21 +123,21 @@ func TestCTBSource_DeletionTimestamp_removesFromPool(t *testing.T) {
 	now := metav1.Now()
 	ctb := &certificatesv1alpha1.ClusterTrustBundle{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:              "bmc-signer",
+			Name:              testCTBName,
 			DeletionTimestamp: &now,
 			Finalizers:        []string{"some-finalizer"},
 		},
 		Spec: certificatesv1alpha1.ClusterTrustBundleSpec{
-			SignerName:  "bmc.example.com/ca",
+			SignerName:  testCTBSignerName,
 			TrustBundle: string(ca),
 		},
 	}
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).WithObjects(ctb).Build()
 	pool := bmctls.NewDynamicPool(false)
 	pool.SetSource("ctb/bmc-signer", ca) // prime the pool
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	if pool.BuildTLSConfig("") != nil {
 		t.Error("expected pool to be empty when CTB has DeletionTimestamp")
@@ -142,23 +147,23 @@ func TestCTBSource_DeletionTimestamp_removesFromPool(t *testing.T) {
 func TestCTBSource_EmptyTrustBundle_removesFromPool(t *testing.T) {
 	ca := selfSignedCA(t)
 	ctb := &certificatesv1alpha1.ClusterTrustBundle{
-		ObjectMeta: metav1.ObjectMeta{Name: "bmc-signer"},
+		ObjectMeta: metav1.ObjectMeta{Name: testCTBName},
 		Spec: certificatesv1alpha1.ClusterTrustBundleSpec{
-			SignerName:  "bmc.example.com/ca",
+			SignerName:  testCTBSignerName,
 			TrustBundle: string(ca),
 		},
 	}
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).WithObjects(ctb).Build()
 	pool := bmctls.NewDynamicPool(false)
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	ctb.Spec.TrustBundle = ""
 	if err := fc.Update(context.Background(), ctb); err != nil {
 		t.Fatalf("update ctb: %v", err)
 	}
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	if pool.BuildTLSConfig("") != nil {
 		t.Error("expected pool to be empty when TrustBundle is empty")
@@ -176,7 +181,7 @@ func TestCTBSource_WrongSignerName_ignored(t *testing.T) {
 	}
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).WithObjects(ctb).Build()
 	pool := bmctls.NewDynamicPool(false)
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
 	reconcileCTB(t, r, "other-signer")
 
@@ -189,9 +194,9 @@ func TestCTBSource_NotFound_removesFromPool(t *testing.T) {
 	fc := fake.NewClientBuilder().WithScheme(newCTBScheme(t)).Build()
 	pool := bmctls.NewDynamicPool(false)
 	pool.SetSource("ctb/bmc-signer", selfSignedCA(t)) // prime
-	r := bmctls.NewCTBSource(fc, pool, "bmc.example.com/ca")
+	r := bmctls.NewCTBSource(fc, pool, testCTBSignerName)
 
-	reconcileCTB(t, r, "bmc-signer")
+	reconcileCTB(t, r, testCTBName)
 
 	if pool.BuildTLSConfig("") != nil {
 		t.Error("expected pool to be empty after reconcile of not-found CTB")

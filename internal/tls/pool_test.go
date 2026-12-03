@@ -198,7 +198,7 @@ func TestDynamicPool_DialTLSFunc_returnsCallable(t *testing.T) {
 	defer cancel()
 	conn, err := dial(ctx, "tcp", "192.0.2.1:443") // TEST-NET — unreachable
 	if conn != nil {
-		conn.Close()
+		_ = conn.Close()
 	}
 	if err == nil {
 		t.Error("expected connection error to unreachable address")

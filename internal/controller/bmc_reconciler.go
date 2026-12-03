@@ -779,7 +779,7 @@ func (r *BMCReconciler) effectiveSSERequeueInterval() time.Duration {
 
 // prewarmAlertGauge restores the critical alert gauge state after a pod restart by
 // reading the CriticalEventReceived condition from every Server in the cache.
-func prewarmAlertGauge(ctx context.Context, c client.Client, handler *criticalevent.ConditionHandler) error {
+func prewarmAlertGauge(ctx context.Context, c client.Client, condHandler *criticalevent.ConditionHandler) error {
 	serverList := &metalv1alpha1.ServerList{}
 	if err := c.List(ctx, serverList); err != nil {
 		return fmt.Errorf("list Servers: %w", err)
@@ -791,9 +791,9 @@ func prewarmAlertGauge(ctx context.Context, c client.Client, handler *criticalev
 		}
 		cond := meta.FindStatusCondition(srv.Status.Conditions, criticalevent.CriticalEventConditionType)
 		if cond != nil && cond.Status == metav1.ConditionTrue {
-			handler.SetAlertGauge(srv.Spec.BMCRef.Name, 1)
+			condHandler.SetAlertGauge(srv.Spec.BMCRef.Name, 1)
 		} else if cond != nil {
-			handler.SetAlertGauge(srv.Spec.BMCRef.Name, 0)
+			condHandler.SetAlertGauge(srv.Spec.BMCRef.Name, 0)
 		}
 	}
 	return nil
