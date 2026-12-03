@@ -1,16 +1,16 @@
 module github.com/ironcore-dev/metal-telemetry-operator/dashboards
 
-go 1.27.1
+go 1.27.2
 
 require (
-	github.com/perses/perses v0.55.0-beta.3.0.20261007092956-ddff411f6a10
-	github.com/perses/plugins/barchart v0.14.0-beta.7
+	github.com/perses/perses v0.55.0-rc.1
+	github.com/perses/plugins/barchart v0.14.1
 	github.com/perses/plugins/datasourcevariable v0.7.0-beta.6
 	github.com/perses/plugins/prometheus v0.59.0-beta.7.0.20261007133836-f6cad5797c91
 	github.com/perses/plugins/statchart v0.15.0-beta.7
 	github.com/perses/plugins/table v0.14.0-beta.7.0.20261007133836-f6cad5797c91
 	github.com/perses/plugins/timeserieschart v0.14.0-beta.8
-	github.com/perses/spec v0.3.0-beta.10
+	github.com/perses/spec v0.3.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
