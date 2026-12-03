@@ -47,6 +47,8 @@ manager:
     - --bmc-config-namespace={{ .Values.push.bmcConfigNamespace }}
     - --push-events-shared-secret-name={{ .Values.push.sharedSecretName }}
     - --bmc-insecure-tls={{ .Values.bmc.insecureTLS }}
+    - --bmc-ca-secret-name={{ .Values.bmc.caSecretName }}
+    - --bmc-ca-secret-namespace={{ .Values.bmc.caSecretNamespace }}
 
   ## Environment variables for the manager container
   ##
@@ -91,21 +93,11 @@ manager:
       memory: 64Mi
 
   ## Extra volume mounts for the manager container.
-  ## The bmc-ca-bundle volume is optional — the operator falls back to platform root CAs when
-  ## the Secret does not exist. Remove these entries or leave the Secret empty to use system CAs.
-  ##
-  extraVolumeMounts:
-  - name: bmc-ca-bundle
-    mountPath: /etc/ssl/bmc-certs
-    readOnly: true
+  extraVolumeMounts: []
 
   ## Extra volumes for the manager pod.
   ##
-  extraVolumes:
-  - name: bmc-ca-bundle
-    secret:
-      secretName: metal-telemetry-operator-bmc-ca-bundle
-      optional: true
+  extraVolumes: []
 
   ## Manager pod's affinity
   ##
@@ -297,6 +289,17 @@ bmc:
   ## SSE stream, push subscriptions). Use only in test environments with self-signed certs.
   ##
   insecureTLS: false
+
+  ## Name of a Kubernetes Secret whose ca.crt data key holds PEM CA certificates to trust
+  ## for BMC TLS connections. The operator watches the Secret and reloads without a pod
+  ## restart. When the Secret does not exist the operator falls back to platform root CAs.
+  ##
+  caSecretName: metal-telemetry-operator-bmc-ca-bundle
+
+  ## Namespace of the Secret named by caSecretName. Defaults to push.bmcConfigNamespace
+  ## when empty.
+  ##
+  caSecretNamespace: ""
 
 ## Push is activated when receiverURL is non-empty.
 ##
