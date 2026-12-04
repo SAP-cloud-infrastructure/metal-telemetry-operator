@@ -81,6 +81,8 @@ github.com/perses/plugins/timeserieschart v0.14.0-beta.8 h1:Huju9Tt58tBOI8kAZsPf
 github.com/perses/plugins/timeserieschart v0.14.0-beta.8/go.mod h1:26KA24+OthhFh4rDtS7t7uY+PlobwzkUwLpkbWgNGAU=
 github.com/perses/plugins/timeserieschart v0.14.0-beta.8.0.20261007133836-f6cad5797c91 h1:NPQ6+7NmRfdqUCzw4C0NIVh9pWlyu1DHjCU/4YPN+g0=
 github.com/perses/plugins/timeserieschart v0.14.0-beta.8.0.20261007133836-f6cad5797c91/go.mod h1:AzWYeaUPkBxl7jOyUecmu/G058QAjjgEnNK2AqCPudE=
+github.com/perses/plugins/timeserieschart v0.14.1 h1:NrziAXnNcXXa2SM0SDrB+gmICx/V0pBlFg5HhqFU11k=
+github.com/perses/plugins/timeserieschart v0.14.1/go.mod h1:GUcM+iqgQBim6LDi0pIYbBWSqQtl9dA3JBvo0MUngKk=
 github.com/perses/spec v0.2.0 h1:m/cdXVErAfjDft+dfxkfL+63Z+ggJ0sY08Wg7Q9Ruzk=
 github.com/perses/spec v0.2.0/go.mod h1:fyW8gFeaTXbF2TaE0N+iWrHtC7UZiRcT13qo+Y0ZEJM=
 github.com/perses/spec v0.3.0-beta.10 h1:DWqHHP3TIq0ekDZpdK6lqV394K6tWC5ZdYq1nO25spw=
