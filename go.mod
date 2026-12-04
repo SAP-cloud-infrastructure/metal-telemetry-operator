@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/go-logr/logr v1.4.4
-	github.com/ironcore-dev/metal-operator v0.8.1-0.20261203113218-e89d81e2884e
+	github.com/ironcore-dev/metal-operator v0.8.1-0.20261204114149-61f44a7d759a
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/prometheus/client_golang v1.25.0
