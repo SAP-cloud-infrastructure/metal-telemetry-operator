@@ -619,7 +619,7 @@ func (r *BMCReconciler) setSchemaDetectedCondition(ctx context.Context, tel *tel
 		reason = reasonProbeFailed
 	}
 	existing := meta.FindStatusCondition(tel.Status.Conditions, telemetryv1alpha1.ConditionSchemaDetected)
-	if existing != nil && existing.Status == status && existing.Reason == reason {
+	if existing != nil && existing.Status == status && existing.Reason == reason && existing.Message == msg {
 		return nil
 	}
 	patch := client.MergeFrom(tel.DeepCopy())
