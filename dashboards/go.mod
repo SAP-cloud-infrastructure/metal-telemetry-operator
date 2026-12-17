@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/perses/perses v0.55.1
-	github.com/perses/plugins/barchart v0.14.1
+	github.com/perses/plugins/barchart v0.14.2
 	github.com/perses/plugins/datasourcevariable v0.7.1
 	github.com/perses/plugins/prometheus v0.59.1
 	github.com/perses/plugins/statchart v0.15.0-beta.7
